@@ -1,0 +1,93 @@
+/* 기본 배치만 지정. 글꼴, 색 등 디자인은 13주차에 확정 */
+body {
+  width: 300px;
+  margin: 0;
+  padding: 12px;
+  font-family: sans-serif;
+  font-size: 13px;
+}
+
+h1 {
+  font-size: 16px;
+  margin: 0 0 10px;
+}
+
+.field-label {
+  display: block;
+  margin: 8px 0 4px;
+}
+
+input[type="text"],
+select {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px;
+}
+
+.switch {
+  display: block;
+  margin-top: 12px;
+  font-weight: bold;
+}
+
+.status {
+  margin: 6px 0 0;
+}
+
+.message {
+  margin: 4px 0 0;
+  color: #c62828;
+}
+
+.notice {
+  margin: 10px 0;
+  font-size: 11px;
+  color: #666;
+}
+
+.nav {
+  display: flex;
+  gap: 4px;
+}
+
+.nav button {
+  flex: 1;
+  padding: 6px 2px;
+  font-size: 12px;
+}
+
+.settings {
+  margin: 8px 0 0;
+  text-align: right;
+  font-size: 12px;
+}
+
+/* ---------- 처음 사용 개인정보 안내 [제안] ---------- */
+.privacy-intro {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border: 1px solid #000;
+  background: #fff;
+}
+
+.privacy-title {
+  margin: 0 0 6px;
+  font-weight: bold;
+}
+
+.privacy-intro ul {
+  margin: 0 0 6px;
+  padding-left: 16px;
+  line-height: 1.5;
+}
+
+.privacy-sub {
+  margin: 0 0 8px;
+  font-size: 11px;
+  color: #666;
+}
+
+.privacy-intro button {
+  width: 100%;
+  padding: 6px;
+}

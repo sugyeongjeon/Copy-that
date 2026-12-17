@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <h1>Copy That!</h1>
+
+  <!-- 처음 열 때 한 번만 보여 주는 개인정보 안내 [제안: 동료 피드백 반영] -->
+  <div id="privacyIntro" class="privacy-intro" hidden>
+    <p class="privacy-title">처음 사용하기 전에 확인하세요</p>
+    <ul>
+      <li>기록은 이 컴퓨터(크롬 안)에만 저장되며, 기록한 문장과 과제는 외부로 보내지 않습니다.</li>
+      <li>과제 모드가 켜져 있을 때만 복사한 문장과 열어 본 페이지를 기록합니다. 꺼져 있으면 아무것도 기록하지 않습니다.</li>
+      <li>기록은 기록 목록의 [삭제], [과제 전체 삭제]로 지울 수 있습니다.</li>
+      <li>기록하지 않을 사이트는 설정 → 수집 제외 사이트에서 정할 수 있습니다.</li>
+    </ul>
+    <p class="privacy-sub">논문 PDF 정보를 보완할 때는 PDF에 적힌 DOI만 공개 학술 정보 서비스(Crossref)에 조회합니다.</p>
+    <button id="privacyOk">확인했습니다</button>
+  </div>
+
+  <!-- 과제 선택: '신규 과제 추가'를 고를 때만 이름 입력칸 표시 [제안: 동료 피드백 반영] -->
+  <label class="field-label" for="taskSelect">과제 선택</label>
+  <select id="taskSelect">
+    <option value="__new__">+ 신규 과제 추가</option>
+  </select>
+
+  <div id="newTaskRow">
+    <label class="field-label" for="taskName">신규 과제 이름</label>
+    <input id="taskName" type="text" placeholder="과제 이름을 입력하세요">
+  </div>
+
+  <label class="switch">
+    <input id="taskMode" type="checkbox"> 과제 모드
+  </label>
+  <p id="status" class="status"></p>
+  <p id="message" class="message"></p>
+
+  <p class="notice">크롬 밖 프로그램에서 연 파일은 기록되지 않음</p>
+
+  <div class="nav">
+    <button data-page="records">기록 목록</button>
+    <button data-page="board">구분판</button>
+    <button data-page="search">기록 찾아보기</button>
+  </div>
+
+  <p class="settings">
+    <a href="#" id="refsLink">참고문헌 목록 만들기</a> ·
+    <a href="#" id="settingsLink">설정</a>
+  </p>
+
+  <script src="popup.js"></script>
+</body>
+</html>

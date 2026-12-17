@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <title>기록 목록 - Copy That!</title>
+  <style>
+    body { font-family: sans-serif; font-size: 14px; max-width: 1000px; margin: 20px auto; padding: 0 16px; }
+    .header { display: flex; align-items: center; gap: 10px; }
+    .header h1 { margin: 0; font-size: 22px; }
+    .header select { padding: 4px; font-size: 14px; }
+    .header .spacer { flex: 1; }
+    .danger { color: #c62828; }
+    .hint { color: #555; font-size: 12px; }
+    .doc { border: 1px solid #ccc; border-radius: 6px; padding: 12px 14px; margin: 14px 0; }
+    .doc-title { font-size: 16px; font-weight: bold; margin: 0 0 6px; }
+    .info { display: grid; grid-template-columns: 70px 1fr; gap: 2px 8px; font-size: 13px; }
+    .info .label { color: #666; }
+    .missing { color: #c62828; }
+    .info a, .info span { word-break: break-all; }
+    .edit-btn { margin-top: 8px; }
+    .edit-form { display: grid; grid-template-columns: 70px 1fr; gap: 4px 8px; margin-top: 8px; font-size: 13px; }
+    .edit-form input { padding: 4px; }
+    .edit-form .actions { grid-column: 2; }
+    .record { display: flex; gap: 10px; border-top: 1px solid #eee; padding: 8px 0 4px; margin-top: 8px; }
+    .record .body { flex: 1; }
+    .record .delete-btn { align-self: flex-start; }
+    .meta { color: #555; font-size: 12px; }
+    .text { margin-top: 4px; }
+    .empty { color: #888; }
+    .section-title { font-size: 18px; margin: 24px 0 4px; padding-bottom: 4px; border-bottom: 2px solid #333; }
+    .summary { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; color: #444; }
+    .summary-text { flex: 1; min-width: 0; }
+    .badge { color: #c62828; border: 1px solid #c62828; border-radius: 10px; padding: 0 8px; font-size: 12px; white-space: nowrap; }
+    .toggle-btn { font-size: 12px; padding: 2px 8px; }
+    .details { margin-top: 8px; padding-top: 8px; border-top: 1px dashed #ddd; }
+    .tools { display: flex; gap: 6px; margin: 10px 0 0; }
+    .find-notice { background: #fff3e0; border: 1px solid #ffb74d; padding: 8px 12px; font-size: 13px; }
+    .optional-empty { color: #888; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>기록 목록</h1>
+    <select id="taskSelect" title="볼 과제 선택"></select>
+    <span class="spacer"></span>
+    <button id="deleteTaskBtn" class="danger">과제 전체 삭제</button>
+  </div>
+  <div class="tools">
+    <button id="toggleAllBtn">모두 펼치기</button>
+    <button id="exportBtn" title="엑셀에서 열 수 있는 CSV 파일로 저장">파일로 내보내기 (CSV)</button>
+  </div>
+  <p class="hint">문헌별로 묶어 표시합니다. [정보 펼치기]로 저자, 발행처 등을 확인하고 [정보 수정]으로 '확인 필요' 항목을 채울 수 있습니다.</p>
+  <div id="list"></div>
+  <script src="nav.js"></script>
+  <script src="common.js"></script>
+  <script src="records.js"></script>
+</body>
+</html>

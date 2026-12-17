@@ -38,7 +38,54 @@ chrome.runtime.onInstalled.addListener(() => {
   });
   updateBadge();
   repairSavedData();
+  autoFillPdfDocs();
 });
+
+// ---------- 나중에 연 논문 페이지로 PDF 정보 채우기 ----------
+// 과제 모드 전에 받은 PDF는 받은 페이지를 알 수 없음
+// → 이용자가 그 논문 페이지를 열면(과제 모드와 상관없이), 페이지에서 읽은 정보와
+//   제목이 파일 이름(또는 PDF 제목)과 같은 PDF 기록을 찾아 빈칸을 채움
+// 열어 본 페이지 자체는 과제 모드가 꺼져 있으면 저장하지 않음
+function fillPdfInfoFromPage(msg, tabId) {
+  const doc = msg.doc || {};
+  const pageUrl = stripHash(msg.url);
+  if (!doc.title || !(doc.author || doc.published) || isHomeUrl(pageUrl)) return;
+
+  enqueue(async () => {
+    const { tasks = {} } = await chrome.storage.local.get('tasks');
+    let filled = 0;
+
+    Object.values(tasks).forEach(task => {
+      const aliases = task.aliases || {};
+      Object.values(task.docs || {}).forEach(d => {
+        if (!d.isPdf || d.edited || aliases[d.url]) return;
+        const missing = !d.author || !d.publisher || !d.sourcePage || isHomeUrl(d.sourcePage);
+        if (!missing) return;
+        const fileTitleMatch = nameMatchesTitle(d.url, doc.title);
+        const titleMatch = d.title && !/\.pdf$/i.test(d.title) && compactName(d.title) === compactName(doc.title);
+        if (!fileTitleMatch && !titleMatch) return;
+
+        d.title = doc.title;
+        ['author', 'publisher', 'published'].forEach(k => { if (doc[k]) d[k] = doc[k]; });
+        ['doi', 'volume', 'issue', 'pages'].forEach(k => { if (!d[k] && doc[k]) d[k] = doc[k]; });
+        d.sourcePage = pageUrl;
+        // 같은 파일을 다시 기록할 때 바로 쓰도록 연결도 저장
+        task.downloads = task.downloads || {};
+        task.downloads[normalizePath(d.url)] = {
+          filename: normalizePath(d.url), sourcePage: pageUrl,
+          doc: { title: doc.title, author: doc.author, publisher: doc.publisher, published: doc.published },
+          at: new Date().toISOString(), from: 'page'
+        };
+        filled++;
+      });
+    });
+
+    if (filled > 0) {
+      await chrome.storage.local.set({ tasks });
+      if (tabId) notify(tabId, `이 논문의 PDF 기록에 저자·학술지·발행일 정보를 채웠습니다.`);
+    }
+  });
+}
 
 // ---------- 저장된 기록 정리 (업데이트·새로고침 때 한 번 실행) ----------
 // 1) 사이트 첫 화면(예: dbpia.co.kr/)을 출처로 잘못 저장한 PDF 정보를 지움 (직접 고친 정보는 유지)
@@ -62,6 +109,11 @@ function repairSavedData() {
           d.title = fileNameFromUrl(d.url);
           changed = true;
         }
+        // 영문 제목으로 바뀐 국문 논문: 파일 이름(한글 제목)으로 되돌림 [수정]
+        if (d.isPdf && !d.edited && d.title && !/[가-힣]/.test(d.title)) {
+          const fromFile = titleFromFileName(d.url);
+          if (/[가-힣]/.test(fromFile)) { d.title = fromFile; changed = true; }
+        }
       });
 
       task.aliases = task.aliases || {};
@@ -71,7 +123,7 @@ function repairSavedData() {
         pdfs.forEach(other => {
           if (other === main || task.aliases[other.url] || !samePaper(main, other)) return;
           task.aliases[other.url] = main.url;
-          ['author', 'publisher', 'published', 'sourcePage'].forEach(k => {
+          ['author', 'publisher', 'published', 'sourcePage', 'doi', 'volume', 'issue', 'pages'].forEach(k => {
             if (!main[k] && other[k]) main[k] = other[k];
           });
           if (/\.pdf$/i.test(main.title || '') && other.title && !/\.pdf$/i.test(other.title)) main.title = other.title;
@@ -84,7 +136,7 @@ function repairSavedData() {
   });
 }
 
-chrome.runtime.onStartup.addListener(updateBadge);
+chrome.runtime.onStartup.addListener(() => { updateBadge(); autoFillPdfDocs(); });
 
 // ---------- 저장 작업을 한 줄로 세우기 (동시에 저장할 때 기록이 덮어써지는 것 방지) ----------
 let queue = Promise.resolve();
@@ -122,18 +174,18 @@ function saveRecord({ text, title, url, page, isPdf, method, doc = {}, referrer 
         sourcePage = linked.sourcePage || '';
         doc = { ...linked.doc, ...doc };
         // 크롬 다운로드 기록으로 찾은 결과는 이 과제에 저장해 다음부터 다시 찾지 않음
-        if (linked === history && url.startsWith('file:')) {
+        if (linked === history) {
           task.downloads = task.downloads || {};
           task.downloads[normalizePath(url)] = {
             filename: normalizePath(url), sourcePage, doc: linked.doc || {},
-            at: new Date().toISOString(), from: 'history'
+            at: new Date().toISOString(), from: linked.from || 'history'
           };
         }
       }
     }
 
     // 같은 논문의 다른 PDF 파일이면 하나의 문헌으로 합침 (방법 2)
-    const docUrl = isPdf ? canonicalFor(task, rawUrl, sourcePage, doc.title || '') : rawUrl;
+    const docUrl = isPdf ? canonicalFor(task, rawUrl, sourcePage, doc.title || '', doc.doi || '') : rawUrl;
     if (docUrl !== rawUrl) {
       task.aliases = task.aliases || {};
       task.aliases[rawUrl] = docUrl;
@@ -172,7 +224,7 @@ function saveRecord({ text, title, url, page, isPdf, method, doc = {}, referrer 
     if (!saved.title || (isPdf && !saved.edited && looksLikeFileName && (doc.title || (merged && merged.edited)))) {
       saved.title = (merged && merged.edited && merged.title) || doc.title || title || url;
     }
-    ['author', 'publisher', 'published', 'sourcePage'].forEach(key => {
+    ['author', 'publisher', 'published', 'sourcePage', 'doi', 'volume', 'issue', 'pages'].forEach(key => {
       const value = key === 'sourcePage' ? sourcePage : doc[key];
       if (!saved[key] && merged && merged[key]) saved[key] = merged[key];
       if (!saved[key] && value) saved[key] = value;
@@ -181,6 +233,8 @@ function saveRecord({ text, title, url, page, isPdf, method, doc = {}, referrer 
 
     tasks[data.currentTask] = task;
     await chrome.storage.local.set({ tasks });
+    // PDF 기록에 권·호·쪽이 없으면 바로 PDF 첫 페이지를 읽어 채움 (기록 저장이 끝난 뒤 실행) [수정]
+    if (isPdf && !saved.edited && !(saved.volume || saved.pages)) setTimeout(autoFillPdfDocs, 0);
     // 취소 버튼에서 쓰도록 기록 번호와 과제 이름을 돌려줌
     return { ok: true, id: recordId, task: data.currentTask };
   });
@@ -242,6 +296,22 @@ function compactName(s) {
 }
 
 // 비교용 파일 이름: '논문.pdf (1).pdf', '논문 (1).pdf', '논문.pdf.pdf' → '논문'
+// 한글 제목을 영문 제목으로 바꾸지 않음 [수정]
+// (국문 논문 PDF 첫 페이지에 영문 제목이 함께 있어, 그쪽을 읽는 경우가 있음)
+function keepKoreanTitle(current, candidate) {
+  if (!candidate) return current;
+  if (/[가-힣]/.test(current || '') && !/[가-힣]/.test(candidate)) return current;
+  return candidate;
+}
+
+// 파일 이름에서 .pdf를 모두 뗀 제목 (대소문자 유지)
+function titleFromFileName(url) {
+  let name = fileNameFromUrl(url).normalize('NFC').trim();
+  let before;
+  do { before = name; name = name.replace(/\.pdf$/i, '').replace(/\s*\(\d+\)$/, '').trim(); } while (name !== before);
+  return name;
+}
+
 function pdfBaseName(url) {
   let name = fileNameFromUrl(url).normalize('NFC').toLowerCase().trim();
   let before;
@@ -288,16 +358,16 @@ function findCitationPage(task, pageUrl, fallbackUrl, fileUrl = '') {
 // 기록하려는 PDF가 어느 웹페이지에서 왔는지 찾기 (저장된 정보에서만, 인터넷 접속 없음)
 function findPdfSource(tasks, task, pdfUrl, referrer) {
   const key = normalizePath(pdfUrl);
-  const usable = dl => dl && dl.sourcePage && !isHomeUrl(dl.sourcePage);
+  const usable = dl => dl && ((dl.sourcePage && !isHomeUrl(dl.sourcePage)) || (dl.doc && dl.doc.title && dl.from === 'pdf'));
 
   // 1) 이 과제에서 다운로드할 때 저장한 연결
   const dl = (task.downloads || {})[key];
-  if (usable(dl)) return { sourcePage: dl.sourcePage, doc: dl.doc || {} };
+  if (usable(dl)) return { sourcePage: dl.sourcePage || '', doc: dl.doc || {} };
 
   // 2) 다른 과제에서 다운로드할 때 저장한 연결 (같은 파일을 다른 과제에서 쓰는 경우)
   for (const other of Object.values(tasks || {})) {
     const odl = (other.downloads || {})[key];
-    if (usable(odl)) return { sourcePage: odl.sourcePage, doc: odl.doc || {} };
+    if (usable(odl)) return { sourcePage: odl.sourcePage || '', doc: odl.doc || {} };
   }
 
   // 3) 웹에서 링크로 바로 연 PDF: 링크를 누른 페이지 사용
@@ -315,6 +385,229 @@ function findPdfSource(tasks, task, pdfUrl, referrer) {
     }
   }
   return null;
+}
+
+// ---------- PDF 첫 페이지에서 논문 정보 읽기 (파일 이름과 상관없음) ----------
+// 논문 PDF 첫 페이지에는 보통 학술지·권·호·쪽·발행일, DOI, 제목, 저자가 인쇄되어 있음
+// → 화면에 보이지 않는 문서(offscreen.html)에서 pdf.js로 읽음
+let creatingOffscreen = null;
+async function ensureOffscreen() {
+  const contexts = await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] });
+  if (contexts.length > 0) return;
+  if (!creatingOffscreen) {
+    creatingOffscreen = chrome.offscreen.createDocument({
+      url: 'offscreen.html',
+      reasons: ['WORKERS'],
+      justification: 'PDF 첫 페이지에서 논문 제목·저자·학술지 정보를 읽기 위해 사용'
+    }).finally(() => { creatingOffscreen = null; });
+  }
+  await creatingOffscreen;
+}
+
+// 반환: { loaded: 파일을 읽었는지, found: { sourcePage, doc, from } 또는 null }
+async function readPdfInfo(url) {
+  let res = null;
+  try {
+    await ensureOffscreen();
+    // 숨은 문서가 막 만들어졌으면 준비될 때까지 잠깐 기다렸다가 다시 보냄 (최대 약 3초)
+    for (let i = 0; i < 10 && !res; i++) {
+      res = await chrome.runtime.sendMessage({ type: 'PDF_EXTRACT', url: stripHash(url) }).catch(() => null);
+      if (!res) await new Promise(r => setTimeout(r, 300));
+    }
+  } catch {
+    return { loaded: false, found: null };
+  }
+  if (!res || !res.ok) return { loaded: false, found: null }; // 파일 없음, 접근 권한 없음 등
+
+  const info = res.info || {};
+  const doc = {
+    title: info.title, author: info.author, publisher: info.publisher, published: info.published,
+    doi: info.doi, volume: info.volume, issue: info.issue, pages: info.pages
+  };
+
+  // DOI 확인: 실제로 등록된 DOI인지 doi.org에 확인하고, 등록되지 않았으면 쓰지 않음
+  // (학술지가 아직 등록하지 않았거나 잘못 인쇄한 DOI는 링크가 열리지 않음)
+  if (doc.doi && (await verifyDoi(doc.doi)) === 'missing') { doc.doi = ''; doc.doiRejected = true; }
+
+  // DOI가 있으면 Crossref(공개 학술 정보 서비스)에서 빈 항목 보완 — DOI만 보냄
+  if (doc.doi) {
+    const cr = await crossrefLookup(doc.doi);
+    // DOI가 가리키는 논문의 제목이 PDF 제목과 다르면(둘 다 한글일 때) 잘못된 DOI로 보고 버림
+    if (cr && doc.title && cr.title && /[가-힣]/.test(cr.title) && titleSimilarity(doc.title, cr.title) < 0.5) {
+      doc.doi = '';
+      doc.doiRejected = true;
+    } else if (cr) {
+      ['publisher', 'published', 'volume', 'issue', 'pages', 'title', 'author'].forEach(k => {
+        if (!doc[k] && cr[k]) doc[k] = cr[k];
+      });
+      // PDF에는 연도만 있고 Crossref에 정확한 날짜가 있으면 더 정확한 쪽을 씀 (2024 → 2024-10-30)
+      if (cr.published && doc.published && cr.published.startsWith(doc.published) && cr.published.length > doc.published.length) {
+        doc.published = cr.published;
+      }
+    }
+  }
+
+  // 제목과 함께 저자·학술지 중 하나가 있거나, DOI가 있으면 논문 정보로 인정
+  // (DOI만 있어도 링크와 이후 같은 논문 합치기에 쓸 수 있음)
+  if (!(doc.doi || (doc.title && (doc.author || doc.publisher)))) return { loaded: true, found: null };
+
+  const sourcePage = info.nodeId
+    ? `https://www.dbpia.co.kr/journal/articleDetail?nodeId=${info.nodeId}`
+    : (doc.doi ? `https://doi.org/${doc.doi}` : '');
+  return { loaded: true, found: { sourcePage, doc, from: 'pdf' } };
+}
+
+async function lookupPdfContent(url) {
+  return (await readPdfInfo(url)).found;
+}
+
+// DOI가 실제로 등록되어 있는지 확인: 'ok' / 'missing' / 'unknown'(확인 못 함)
+async function verifyDoi(doi) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6000);
+  try {
+    const res = await fetch(`https://doi.org/api/handles/${encodeURIComponent(doi)}`, { signal: controller.signal });
+    if (res.status === 404) return 'missing';
+    if (!res.ok) return 'unknown';
+    const data = await res.json();
+    if (data.responseCode === 1) return 'ok';
+    if (data.responseCode === 100) return 'missing';
+    return 'unknown';
+  } catch {
+    return 'unknown';
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// 두 제목이 얼마나 비슷한지 (0~1, 두 글자씩 묶어 비교)
+function titleSimilarity(a, b) {
+  const grams = s => {
+    const c = compactName(s), set = new Set();
+    for (let i = 0; i < c.length - 1; i++) set.add(c.slice(i, i + 2));
+    return set;
+  };
+  const A = grams(a), B = grams(b);
+  if (!A.size || !B.size) return 0;
+  let common = 0;
+  A.forEach(g => { if (B.has(g)) common++; });
+  return common / Math.min(A.size, B.size);
+}
+
+// 웹 논문 페이지에서 읽은 DOI로 빈 권·호·쪽·발행일을 Crossref에서 보완 [제안]
+// (DOI만 보냄. 제목이 크게 다르면 쓰지 않음)
+async function enrichWebDoc(doc) {
+  if (!doc || !doc.doi) return doc;
+  if (doc.volume && doc.issue && doc.pages && doc.published) return doc;
+  const cr = await crossrefLookup(doc.doi);
+  if (!cr) return doc;
+  if (doc.title && cr.title && titleSimilarity(doc.title, cr.title) < 0.5) return doc;
+  const out = { ...doc };
+  ['volume', 'issue', 'pages', 'published', 'publisher', 'author'].forEach(k => {
+    if (!out[k] && cr[k]) out[k] = cr[k];
+  });
+  return out;
+}
+
+// DOI로 Crossref 조회 (8초 안에 응답이 없으면 포기)
+async function crossrefLookup(doi) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    const res = await fetch(`https://api.crossref.org/works/${encodeURIComponent(doi)}`, { signal: controller.signal });
+    if (!res.ok) return null;
+    const m = (await res.json()).message || {};
+    const dateParts = ((m.issued || m['published-print'] || m['published-online'] || {})['date-parts'] || [])[0] || [];
+    const published = dateParts[0]
+      ? [dateParts[0], dateParts[1] && String(dateParts[1]).padStart(2, '0'), dateParts[2] && String(dateParts[2]).padStart(2, '0')].filter(Boolean).join('-')
+      : '';
+    const author = (m.author || []).map(a => {
+      if (a.name) return a.name;
+      const full = `${a.family || ''}${a.given || ''}`;
+      return /[가-힣]/.test(full) ? full : [a.given, a.family].filter(Boolean).join(' '); // 한글 이름은 성+이름
+    }).filter(Boolean).join(', ');
+    return {
+      title: (m.title || [])[0] || '', author,
+      publisher: (m['container-title'] || [])[0] || '',
+      volume: m.volume || '', issue: m.issue || '', pages: m.page || '', published
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// 이미 저장된 PDF 기록 중 정보가 빈 것을 PDF 내용으로 채움 (설치·새로고침·크롬 시작 때)
+// PDF 해석 규칙을 고치면 이 번호를 올려, 예전 규칙으로 못 읽은 PDF를 다시 읽게 함
+const PDF_PARSER_VERSION = 5; // 5: 권·호·쪽이 빈 PDF를 다시 읽도록 올림
+let autoFilling = false;
+async function autoFillPdfDocs() {
+  if (autoFilling) return;
+  autoFilling = true;
+  try {
+    const { tasks = {} } = await chrome.storage.local.get('tasks');
+    const targets = [];
+    Object.entries(tasks).forEach(([name, task]) => {
+      const aliases = task.aliases || {};
+      Object.values(task.docs || {}).forEach(d => {
+        if (!d.isPdf || d.edited || d.pdfChecked === PDF_PARSER_VERSION || aliases[d.url]) return;
+        // 예전 규칙으로 PDF에서 읽어 채운 기록은, 규칙이 바뀌면 다시 읽어 바로잡음
+        const fromPdf = !!d.pdfChecked || ((task.downloads || {})[normalizePath(d.url)] || {}).from === 'pdf';
+        // 저자·학술지가 있어도 권·호·쪽이 비어 있으면 PDF 첫 페이지를 한 번 읽어 채움 [수정]
+        if (!fromPdf && d.author && d.publisher && (d.volume || d.pages) && (d.doi || (d.sourcePage && !isHomeUrl(d.sourcePage)))) return;
+        targets.push({ name, url: d.url, fromPdf });
+      });
+    });
+
+    for (const t of targets.slice(0, 30)) {
+      const { loaded, found } = await readPdfInfo(t.url);
+      if (!loaded) continue; // 파일을 못 읽었으면 다음에 다시 시도
+      await enqueue(async () => {
+        const { tasks = {} } = await chrome.storage.local.get('tasks');
+        const task = tasks[t.name];
+        const d = task && task.docs && task.docs[t.url];
+        if (!d || d.edited) return;
+        d.pdfChecked = PDF_PARSER_VERSION; // 같은 규칙으로 한 번 읽은 파일은 다시 읽지 않음
+        if (found && t.fromPdf) {
+          // 예전에 PDF에서 읽은 값은 새 결과로 바꿈 (잘못 읽은 저자·학술지, 등록 안 된 DOI 정리)
+          const doc = found.doc;
+          // 새 결과에 값이 있을 때만 바꿈 (인터넷 연결 문제 등으로 비어 있으면 기존 값 유지)
+          if (doc.title) d.title = keepKoreanTitle(d.title, doc.title);
+          ['author', 'publisher', 'volume', 'issue', 'pages'].forEach(k => { if (doc[k]) d[k] = doc[k]; });
+          // 발행일은 기존 값이 같은 연도의 더 정확한 날짜면 유지
+          if (doc.published && !(d.published && d.published.startsWith(doc.published) && d.published.length > doc.published.length)) {
+            d.published = doc.published;
+          }
+          if (doc.doi) d.doi = doc.doi;
+          if (doc.doiRejected) {
+            // 등록되지 않았거나 다른 논문을 가리키는 DOI는 지움
+            d.doi = '';
+            if ((d.sourcePage || '').startsWith('https://doi.org/')) d.sourcePage = '';
+          }
+          if (found.sourcePage && (!d.sourcePage || d.sourcePage.startsWith('https://doi.org/') || isHomeUrl(d.sourcePage))) d.sourcePage = found.sourcePage;
+        } else if (found) {
+          const doc = found.doc;
+          if (doc.title && (!d.title || /\.pdf$/i.test(d.title) || compactName(d.title) === compactName(pdfBaseName(d.url)))) d.title = keepKoreanTitle(d.title, doc.title);
+          ['author', 'publisher', 'published', 'doi', 'volume', 'issue', 'pages'].forEach(k => {
+            if (!d[k] && doc[k]) d[k] = doc[k];
+          });
+          if ((!d.sourcePage || isHomeUrl(d.sourcePage)) && found.sourcePage) d.sourcePage = found.sourcePage;
+        }
+        if (found) {
+          // 같은 파일을 다시 기록할 때 바로 쓰도록 새 결과로 저장 (예전 결과는 덮어씀)
+          task.downloads = task.downloads || {};
+          task.downloads[normalizePath(t.url)] = {
+            filename: normalizePath(t.url), sourcePage: found.sourcePage, doc: found.doc, at: new Date().toISOString(), from: 'pdf'
+          };
+        }
+        await chrome.storage.local.set({ tasks });
+      });
+    }
+    if (targets.length > 0) repairSavedData(); // DOI가 같은 PDF끼리 합치기
+  } finally {
+    autoFilling = false;
+  }
 }
 
 // ---------- 방법 1: 과제 모드 전에 받은 PDF도 크롬 다운로드 기록으로 출처 찾기 ----------
@@ -438,6 +731,8 @@ function keyOf(task, url) {
 // ② 아니면 파일 이름끼리, 또는 파일 이름과 논문 제목이 같은지로 판단
 function samePaper(a, b) {
   if (!a.isPdf || !b.isPdf) return false;
+  // DOI가 둘 다 있으면 DOI로만 판단 (파일 이름을 바꿔도 정확함)
+  if (a.doi && b.doi) return a.doi.toLowerCase() === b.doi.toLowerCase();
   const pa = a.sourcePage && !isHomeUrl(a.sourcePage) ? a.sourcePage : '';
   const pb = b.sourcePage && !isHomeUrl(b.sourcePage) ? b.sourcePage : '';
   if (pa && pb) return pa === pb;
@@ -455,11 +750,11 @@ function infoScore(d) {
 }
 
 // 이 PDF가 합쳐질 대표 문헌 주소 (해당 없으면 자기 자신)
-function canonicalFor(task, rawUrl, sourcePage, title = '') {
+function canonicalFor(task, rawUrl, sourcePage, title = '', doi = '') {
   const aliases = task.aliases || {};
   if (aliases[rawUrl]) return keyOf(task, rawUrl);
 
-  const me = { url: rawUrl, isPdf: true, sourcePage, title };
+  const me = { url: rawUrl, isPdf: true, sourcePage, title, doi };
   const same = Object.values(task.docs || {})
     .filter(d => d.isPdf && d.url !== rawUrl && !aliases[d.url] && samePaper(me, d))
     .sort((a, b) => infoScore(b) - infoScore(a))[0];
@@ -546,14 +841,14 @@ async function saveManual(tab, selectedText) {
   }
   if (info.cancelled) return notify(tab.id, '기록을 취소했습니다.');
 
-  // 저장된 연결이 없는 내 컴퓨터 PDF면 크롬 다운로드 기록에서 출처를 찾음 (방법 1)
+  // 저장된 연결이 없는 PDF면 → ① PDF 첫 페이지에서 논문 정보 읽기 → ② 크롬 다운로드 기록
   let history = null;
-  if (info.isPdf && (tab.url || '').startsWith('file:')) {
+  if (info.isPdf) {
     const { tasks = {}, currentTask } = await chrome.storage.local.get(['tasks', 'currentTask']);
     const task = tasks[currentTask] || {};
     if (!findPdfSource(tasks, task, tab.url, '')) {
-      notify(tab.id, '다운로드 기록에서 논문 정보를 찾는 중입니다…');
-      history = await lookupDownloadHistory(tab.url);
+      notify(tab.id, 'PDF에서 논문 정보를 찾는 중입니다…');
+      history = await lookupPdfContent(tab.url) || await lookupDownloadHistory(tab.url);
     }
   }
 
@@ -594,15 +889,15 @@ chrome.commands.onCommand.addListener(async (command, tab) => {
 // ---------- content.js에서 오는 복사 자동 기록 ----------
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.type === 'COPY') {
-    saveRecord({
+    enrichWebDoc(msg.doc || {}).then(doc => saveRecord({
       text: msg.text,
       title: msg.title,
       url: msg.url,
       page: null,
       isPdf: false,
       method: 'copy',
-      doc: msg.doc || {}
-    }).then(async result => {
+      doc
+    })).then(async result => {
       // 복사는 자주 일어나므로 저장됐을 때, 중복일 때, 과제 모드가 꺼져 있을 때만 안내
       if (result.ok || result.reason === 'duplicate') {
         notifyResult(sender.tab.id, result);
@@ -651,6 +946,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   // 과제 모드 중 연 페이지의 문헌 정보 저장
   // PAGE_VISIT: 페이지를 열자마자 (PDF 연결용, 구분판에는 아직 안 보임)
   // PAGE_DWELL: 10초 이상 본 뒤 (구분판 열람 문헌으로 확정)
+  // 논문 페이지를 열면, 정보가 비어 있는 같은 논문의 PDF 기록을 채움 (과제 모드와 상관없이)
+  // (화면이 늦게 완성되는 사이트를 위해 10초 뒤 정보로도 한 번 더 시도)
+  if ((msg.type === 'PAGE_VISIT' || msg.type === 'PAGE_DWELL') && !msg.isPdf) {
+    fillPdfInfoFromPage(msg, sender.tab && sender.tab.id);
+  }
+
   if (msg.type === 'PAGE_VISIT' || msg.type === 'PAGE_DWELL') {
     enqueue(async () => {
       const data = await chrome.storage.local.get(['currentTask', 'taskMode', 'tasks', 'excludedSites']);
@@ -669,6 +970,15 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       v.isPdf = !!msg.isPdf;
       ['author', 'publisher', 'published'].forEach(k => { if (doc[k]) v[k] = doc[k]; });
       v.lastVisitedAt = now;
+      // 이미 기록한 웹 논문이면 비어 있는 DOI·권·호·쪽을 채움 (직접 고친 문헌은 그대로) [제안]
+      const savedDoc = (task.docs || {})[key];
+      if (savedDoc && !savedDoc.edited && !msg.isPdf) {
+        ['doi', 'volume', 'issue', 'pages'].forEach(k => { if (!savedDoc[k] && doc[k]) savedDoc[k] = doc[k]; });
+        if (savedDoc.doi && !(savedDoc.volume && savedDoc.issue && savedDoc.pages)) {
+          const more = await enrichWebDoc({ ...savedDoc });
+          ['volume', 'issue', 'pages', 'published'].forEach(k => { if (!savedDoc[k] && more[k]) savedDoc[k] = more[k]; });
+        }
+      }
       // 한 번 10초 이상 본 페이지는 계속 열람 문헌으로 유지
       v.dwellOk = v.dwellOk === true || msg.type === 'PAGE_DWELL';
       task.visited[key] = v;
@@ -676,7 +986,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       // 같은 논문의 다른 PDF 파일을 열면 구분판에서도 하나로 보이도록 미리 합침 (방법 2)
       if (msg.isPdf && !(task.aliases || {})[key]) {
         const linked = findPdfSource(tasks, task, key, '');
-        const canonical = canonicalFor(task, key, linked ? linked.sourcePage : '', linked && linked.doc ? linked.doc.title : '');
+        const canonical = canonicalFor(task, key, linked ? linked.sourcePage : '',
+          linked && linked.doc ? linked.doc.title : '', linked && linked.doc ? linked.doc.doi : '');
         if (canonical !== key) {
           task.aliases = task.aliases || {};
           task.aliases[key] = canonical;

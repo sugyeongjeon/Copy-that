@@ -82,7 +82,46 @@ function collectDocInfo() {
     ) || ld.published
   );
 
-  return { author, title, publisher, published };
+  // 논문 페이지: DOI·권·호·쪽 [제안: 웹에서 기록한 논문도 논문 형식으로 쓰기 위해]
+  const paper = readPaperInfo();
+
+  return { author, title, publisher, published, ...paper };
+}
+
+// DOI 정리: 'doi:10.xxx', 'https://doi.org/10.xxx' → '10.xxx'
+function cleanDoi(value) {
+  const m = (value || '').match(/10\.\d{4,9}\/[^\s"'<>]+/);
+  return m ? m[0].replace(/[.,;)\]]+$/, '') : '';
+}
+
+// 학술 태그(citation_, prism., dc.)에서 DOI·권·호·쪽을 읽음
+// 태그에 DOI가 없으면 학술 논문 페이지(citation_title이 있는 페이지)에 한해 doi.org 링크나 'DOI' 글자 옆 값을 찾음
+function readPaperInfo() {
+  let doi = cleanDoi(metaOne(
+    'meta[name="citation_doi"]', 'meta[name="prism.doi"]', 'meta[name="dc.identifier"]',
+    'meta[name="DC.identifier"]', 'meta[name="DC.Identifier"]'
+  ));
+  const isPaperPage = !!metaOne('meta[name="citation_title"]', 'meta[name="citation_journal_title"]')
+    || /dbpia[.-]co[.-]kr[^/]*\/journal\/articleDetail|riss[.-]kr|kci[.-]go[.-]kr|scienceon[.-]kisti[.-]re[.-]kr|kiss[.-]kstudy[.-]com|earticle[.-]net|koreascience[.-]kr/.test(location.href);
+  if (!doi && isPaperPage) {
+    const link = document.querySelector('a[href*="doi.org/10."]');
+    if (link) doi = cleanDoi(link.getAttribute('href'));
+    if (!doi) {
+      const m = (document.body ? document.body.innerText : '').match(/DOI\s*[:：]?\s*(?:https?:\/\/(?:dx\.)?doi\.org\/)?(10\.\d{4,9}\/[^\s"'<>]+)/i);
+      if (m) doi = cleanDoi(m[1]);
+    }
+  }
+  const volume = metaOne('meta[name="citation_volume"]', 'meta[name="prism.volume"]');
+  const issue = metaOne('meta[name="citation_issue"]', 'meta[name="prism.number"]');
+  const first = metaOne('meta[name="citation_firstpage"]', 'meta[name="prism.startingPage"]');
+  const last = metaOne('meta[name="citation_lastpage"]', 'meta[name="prism.endingPage"]');
+  const pages = first ? (last && last !== first ? `${first}-${last}` : first) : '';
+  const info = {};
+  if (doi) info.doi = doi;
+  if (volume) info.volume = volume;
+  if (issue) info.issue = issue;
+  if (pages) info.pages = pages;
+  return info;
 }
 
 // ---------- 페이지를 열면 문헌 정보 알리기 ----------

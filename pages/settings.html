@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <title>설정 - Copy That!</title>
+  <style>
+    body { font-family: sans-serif; font-size: 14px; max-width: 1000px; margin: 20px auto; padding: 0 16px; }
+    h1 { font-size: 22px; margin: 0 0 12px; }
+    section { border: 1px solid #ccc; border-radius: 6px; padding: 12px 16px; margin-bottom: 16px; }
+    h2 { font-size: 16px; margin: 0 0 6px; }
+    .hint { color: #555; font-size: 12px; margin: 4px 0 10px; line-height: 1.5; }
+    .add { display: flex; gap: 6px; }
+    .add input { flex: 1; padding: 6px; font-size: 14px; }
+    .message { color: #c62828; font-size: 13px; min-height: 18px; margin: 6px 0 0; }
+    .message.ok { color: #2e7d32; }
+    .suggest { margin-top: 8px; font-size: 13px; }
+    .suggest button { margin: 2px 4px 2px 0; font-size: 12px; }
+    ul { list-style: none; padding: 0; margin: 10px 0 0; }
+    li { display: flex; align-items: center; justify-content: space-between; border-top: 1px solid #eee; padding: 6px 0; }
+    .empty { color: #888; }
+    .shortcut { font-size: 15px; font-weight: bold; }
+    .status-ok { color: #2e7d32; font-weight: bold; }
+    .status-no { color: #c62828; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <h1>설정</h1>
+
+  <!-- 수집 제외 사이트 -->
+  <section>
+    <h2>수집 제외 사이트</h2>
+    <p class="hint">
+      여기에 추가한 사이트는 구분판의 열람 문헌에 수집되지 않고, 복사해도 자동으로 기록되지 않습니다.
+      ('출처 남기기'로 직접 기록하는 것은 가능합니다.)<br>
+      google.com을 입력하면 scholar.google.com처럼 그 아래 사이트도 함께 제외됩니다.
+    </p>
+    <div class="add">
+      <input id="siteInput" type="text" placeholder="예: docs.google.com 또는 주소를 붙여넣기">
+      <button id="addBtn">추가</button>
+    </div>
+    <p id="siteMessage" class="message"></p>
+    <div class="suggest">
+      자주 제외하는 사이트:
+      <span id="suggestList"></span>
+    </div>
+    <ul id="siteList"></ul>
+  </section>
+
+  <!-- 단축키 -->
+  <section>
+    <h2>출처 남기기 단축키</h2>
+    <p>현재 단축키: <span id="shortcut" class="shortcut"></span></p>
+    <p class="hint">
+      단축키는 크롬의 확장 프로그램 단축키 화면에서 바꿀 수 있습니다.
+      PDF에서는 단축키 대신 문장을 드래그한 뒤 오른쪽 클릭 메뉴의 '출처 남기기'를 사용하세요.
+    </p>
+    <button id="shortcutBtn">단축키 변경 화면 열기</button>
+  </section>
+
+  <!-- 알림 -->
+  <section>
+    <h2>알림</h2>
+    <label>
+      <input id="remindOff" type="checkbox">
+      과제 모드가 꺼져 있을 때 복사하면 알려 주기
+    </label>
+    <p class="hint">
+      과제 모드를 켜는 것을 잊었을 때, 페이지마다 한 번 안내하고 [과제 모드 켜기] 버튼을 보여 줍니다.
+      버튼을 누르면 마지막으로 쓰던 과제로 과제 모드가 켜지고, 방금 복사한 문장도 기록됩니다.
+    </p>
+  </section>
+
+  <!-- 내 컴퓨터 PDF 접근 -->
+  <section>
+    <h2>내 컴퓨터 PDF 기록</h2>
+    <p>상태: <span id="fileAccess"></span></p>
+    <p class="hint">
+      다운로드한 PDF를 기록하려면 크롬 확장 프로그램 화면의 Copy That! [세부정보]에서
+      '파일 URL에 대한 액세스 허용'을 켜야 합니다.
+    </p>
+    <button id="detailsBtn">확장 프로그램 세부정보 열기</button>
+  </section>
+
+  <script src="nav.js"></script>
+  <script src="settings.js"></script>
+</body>
+</html>

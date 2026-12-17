@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <title>기록 찾아보기 - Copy That!</title>
+  <style>
+    body { font-family: sans-serif; font-size: 14px; max-width: 1000px; margin: 20px auto; padding: 0 16px; }
+    .header { display: flex; align-items: center; gap: 10px; }
+    .header h1 { margin: 0; font-size: 22px; }
+    .header select { padding: 4px; font-size: 14px; }
+    .search { display: flex; gap: 6px; margin-top: 14px; }
+    .search input { flex: 1; padding: 8px; font-size: 15px; }
+    .search button { padding: 8px 14px; }
+    .filter { margin-top: 8px; font-size: 13px; color: #333; }
+    .notice { background: #fff3e0; border: 1px solid #ffb74d; padding: 8px 12px; border-radius: 4px; }
+    .summary { color: #555; font-size: 13px; margin: 12px 0 4px; }
+    .group { border: 1px solid #ccc; border-radius: 6px; padding: 10px 14px; margin: 12px 0; }
+    .group h2 { font-size: 15px; margin: 0 0 6px; word-break: break-all; }
+    .doc-sub { color: #555; font-size: 12px; margin: -2px 0 6px; }
+    .result { display: flex; gap: 10px; align-items: flex-start; border-top: 1px solid #eee; padding: 8px 0; }
+    .result .page { width: 60px; color: #555; font-size: 13px; flex-shrink: 0; }
+    .result .text { flex: 1; }
+    mark { background: #fff59d; }
+    .empty { color: #888; }
+    .doc-list li { margin: 4px 0; }
+    .link-btn { background: none; border: none; padding: 0; color: #1a0dab; cursor: pointer; font-size: 14px; text-align: left; }
+    .link-btn:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>기록 찾아보기</h1>
+    <select id="taskSelect" title="볼 과제 선택"></select>
+  </div>
+
+  <div class="search">
+    <input id="keyword" type="search" placeholder="기억나는 단어, 문장 일부, 문헌 제목, 저자, 발행처로 검색하세요">
+    <button id="searchBtn">검색</button>
+  </div>
+  <p id="filter" class="filter" hidden></p>
+  <p id="notice" class="notice" hidden></p>
+
+  <p id="summary" class="summary"></p>
+  <div id="results"></div>
+
+  <script src="nav.js"></script>
+  <script src="common.js"></script>
+  <script src="search.js"></script>
+</body>
+</html>

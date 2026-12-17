@@ -3,7 +3,7 @@
   "name": "Copy That!",
   "version": "1.0",
   "description": "참고한 문장의 문헌명, 페이지, 문장을 자동으로 기록하는 프로그램",
-  "permissions": ["storage", "contextMenus", "tabs", "activeTab", "scripting", "downloads", "unlimitedStorage"],
+  "permissions": ["storage", "contextMenus", "tabs", "activeTab", "scripting", "downloads", "unlimitedStorage", "offscreen"],
   "host_permissions": ["<all_urls>"],
   "action": { "default_popup": "popup/popup.html" },
   "background": { "service_worker": "background.js" },

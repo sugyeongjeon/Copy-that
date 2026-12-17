@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <title>구분판 - Copy That!</title>
+  <style>
+    body { font-family: sans-serif; font-size: 14px; max-width: 1000px; margin: 20px auto; padding: 0 16px; }
+    .header { display: flex; align-items: center; gap: 10px; }
+    .header h1 { margin: 0; font-size: 22px; }
+    .header select { padding: 4px; font-size: 14px; }
+    .hint { color: #555; font-size: 12px; }
+    .notice { background: #fff3e0; border: 1px solid #ffb74d; padding: 8px 12px; border-radius: 4px; }
+    .columns { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 12px; }
+    .column { border: 1px solid #ccc; border-radius: 6px; padding: 10px 12px; min-height: 120px; }
+    .column h2 { font-size: 16px; margin: 0 0 8px; }
+    .doc { display: flex; align-items: flex-start; gap: 8px; padding: 8px 0; border-top: 1px solid #eee; }
+    .doc:first-of-type { border-top: none; }
+    .doc .body { flex: 1; min-width: 0; }
+    .doc .title { background: none; border: none; padding: 0; text-align: left; color: #1a0dab; cursor: pointer; font-size: 14px; word-break: break-all; }
+    .doc .title:hover { text-decoration: underline; }
+    .doc .meta { color: #666; font-size: 12px; margin-top: 2px; }
+    .empty { color: #888; }
+    .section-title { font-size: 14px; color: #333; margin: 12px 0 2px; padding: 3px 6px; background: #f2f2f2; border-radius: 3px; }
+    .section-title + .doc { border-top: none; }
+    .remove-btn { font-size: 12px; padding: 2px 8px; flex-shrink: 0; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>구분판</h1>
+    <select id="taskSelect" title="볼 과제 선택"></select>
+  </div>
+  <p class="hint">과제 모드 중 연 문헌을 분류합니다. 기록이 있는 문헌은 자동으로 참고문헌에 들어가며, 체크 표시로 직접 옮길 수 있습니다. 참고문헌의 제목을 누르면 해당 문헌의 기록을 볼 수 있습니다.</p>
+  <p id="notice" class="notice" hidden></p>
+
+  <div class="columns">
+    <section class="column">
+      <h2>참고문헌 <span id="refCount"></span></h2>
+      <div id="refList"></div>
+    </section>
+    <section class="column">
+      <h2>열람 문헌 <span id="viewCount"></span></h2>
+      <div id="viewList"></div>
+    </section>
+  </div>
+
+  <script src="nav.js"></script>
+  <script src="common.js"></script>
+  <script src="board.js"></script>
+</body>
+</html>

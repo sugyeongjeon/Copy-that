@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Copy That! — 참고한 문장의 출처를 자동으로 남기는 크롬 확장 프로그램</title>
+  <meta name="description" content="여러 참고문헌을 펼쳐 두고 과제를 쓰는 대학생을 위해, 실제로 참고한 문장의 문헌명·페이지·문장을 자동으로 기록하는 크롬 확장 프로그램">
+  <style>
+    /* =========================================================
+       Copy That! 소개·설치 안내 페이지
+       - 색: 흰색 · 회색 · 검은색 / 둥근 모서리 없음
+       - 이미지: images 폴더에 캡처를 넣으면 자동으로 표시됨
+       ========================================================= */
+    :root {
+      --black: #111111;
+      --text: #1f2328;
+      --muted: #59636e;
+      --line: #d1d9e0;
+      --line-strong: #1f2328;
+      --bg: #ffffff;
+      --bg-soft: #f6f8fa;
+      --bg-mid: #eaeef2;
+      --max: 1080px;
+      --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; border-radius: 0 !important; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      font-size: 16px;
+      line-height: 1.65;
+      word-break: keep-all;
+    }
+    a { color: inherit; }
+    code, kbd {
+      font-family: var(--mono);
+      font-size: 0.88em;
+    }
+    code {
+      background: var(--bg-mid);
+      padding: 2px 6px;
+    }
+    kbd {
+      display: inline-block;
+      padding: 1px 6px;
+      border: 1px solid var(--line);
+      border-bottom-width: 2px;
+      background: var(--bg-soft);
+      line-height: 1.4;
+    }
+    .wrap { max-width: var(--max); margin: 0 auto; padding: 0 24px; }
+
+    /* ---------- 상단 바 ---------- */
+    .topbar {
+      position: sticky; top: 0; z-index: 10;
+      background: var(--black); color: #fff;
+      border-bottom: 1px solid #000;
+    }
+    .topbar .wrap { display: flex; align-items: center; gap: 28px; height: 56px; }
+    .logo { font-weight: 700; font-size: 17px; letter-spacing: -0.01em; text-decoration: none; }
+    .logo span { color: #9198a1; font-weight: 400; margin-left: 6px; font-size: 13px; }
+    .topnav { display: flex; gap: 22px; margin-left: auto; font-size: 14px; }
+    .topnav a { text-decoration: none; color: #d1d9e0; }
+    .topnav a:hover { color: #fff; }
+
+    /* ---------- 버튼 ---------- */
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 11px 20px;
+      font-size: 15px; font-weight: 600;
+      text-decoration: none;
+      border: 1px solid var(--line-strong);
+      cursor: pointer;
+      transition: background .15s, color .15s;
+    }
+    .btn-primary { background: var(--black); color: #fff; }
+    .btn-primary:hover { background: #3a3f45; }
+    .btn-ghost { background: #fff; color: var(--black); }
+    .btn-ghost:hover { background: var(--bg-mid); }
+
+    /* ---------- 첫 화면 ---------- */
+    .hero { border-bottom: 1px solid var(--line); background: var(--bg-soft); }
+    .hero .wrap { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 56px; padding-top: 80px; padding-bottom: 80px; align-items: center; }
+    .eyebrow { font-family: var(--mono); font-size: 13px; color: var(--muted); letter-spacing: 0.02em; margin: 0 0 14px; }
+    .hero h1 { font-size: 46px; line-height: 1.2; letter-spacing: -0.03em; margin: 0 0 18px; }
+    .hero p.lead { font-size: 18px; color: var(--muted); margin: 0 0 30px; }
+    .hero .actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .hero .meta { margin-top: 18px; font-size: 13px; color: var(--muted); }
+
+    /* ---------- 화면 캡처 칸 ---------- */
+    .shot { margin: 0; border: 1px solid var(--line-strong); background: #fff; }
+    .shot .bar {
+      display: flex; align-items: center; gap: 6px;
+      height: 30px; padding: 0 10px;
+      border-bottom: 1px solid var(--line-strong);
+      background: var(--bg-mid);
+      font-family: var(--mono); font-size: 12px; color: var(--muted);
+    }
+    .shot .bar i { width: 9px; height: 9px; background: #8c959f; display: inline-block; }
+    .shot .bar em { margin-left: 8px; font-style: normal; }
+    .shot img { display: block; width: 100%; height: auto; }
+    .shot .placeholder {
+      display: none;
+      aspect-ratio: 16 / 10;
+      align-items: center; justify-content: center; flex-direction: column; gap: 6px;
+      background:
+        repeating-linear-gradient(45deg, var(--bg-soft) 0 12px, #fff 12px 24px);
+      color: var(--muted); font-size: 14px; text-align: center; padding: 20px;
+    }
+    .shot .placeholder code { background: #fff; border: 1px solid var(--line); }
+    .shot.missing img { display: none; }
+    .shot.missing .placeholder { display: flex; }
+    .shot figcaption { padding: 10px 14px; border-top: 1px solid var(--line); font-size: 14px; color: var(--muted); }
+    .shot figcaption b { color: var(--text); }
+
+    /* ---------- 공통 구역 ---------- */
+    section.block { padding: 88px 0; border-bottom: 1px solid var(--line); }
+    section.block.soft { background: var(--bg-soft); }
+    .section-head { display: grid; grid-template-columns: 220px 1fr; gap: 40px; margin-bottom: 44px; }
+    .section-head .num { font-family: var(--mono); font-size: 13px; color: var(--muted); padding-top: 10px; border-top: 2px solid var(--black); }
+    .section-head h2 { font-size: 32px; letter-spacing: -0.02em; line-height: 1.3; margin: 0 0 10px; }
+    .section-head p { margin: 0; color: var(--muted); font-size: 17px; }
+
+    /* ---------- 문제 상황 ---------- */
+    .problem { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); background: #fff; }
+    .problem div { padding: 26px 24px; border-right: 1px solid var(--line); }
+    .problem div:last-child { border-right: none; }
+    .problem .label { font-family: var(--mono); font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+    .problem p { margin: 0; }
+    .problem .after { background: var(--black); color: #fff; }
+    .problem .after .label { color: #9198a1; }
+
+    /* ---------- 기능 ---------- */
+    .features { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
+    .feature { padding: 30px 26px 32px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); background: #fff; }
+    .feature .idx { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+    .feature h3 { font-size: 19px; margin: 10px 0 8px; letter-spacing: -0.01em; }
+    .feature p { margin: 0; color: var(--muted); font-size: 15px; }
+    .feature .tag { display: inline-block; margin-top: 14px; font-size: 12px; font-family: var(--mono); border: 1px solid var(--line); padding: 1px 7px; color: var(--muted); }
+
+    /* ---------- 화면 둘러보기 ---------- */
+    .gallery { display: grid; grid-template-columns: repeat(2, 1fr); gap: 28px; }
+
+    /* ---------- 단계 안내 (설치·사용) ---------- */
+    .steps { list-style: none; margin: 0; padding: 0; border-left: 2px solid var(--black); }
+    .steps > li { position: relative; padding: 0 0 34px 36px; }
+    .steps > li:last-child { padding-bottom: 0; }
+    .steps > li::before {
+      counter-increment: step;
+      content: counter(step, decimal-leading-zero);
+      position: absolute; left: -2px; top: 0;
+      transform: translateX(-50%);
+      width: 34px; height: 34px;
+      display: flex; align-items: center; justify-content: center;
+      background: var(--black); color: #fff;
+      font-family: var(--mono); font-size: 12px; font-weight: 700;
+    }
+    .steps { counter-reset: step; }
+    .steps h3 { font-size: 18px; margin: 3px 0 6px; }
+    .steps p { margin: 0 0 8px; color: var(--muted); }
+    .steps ul { margin: 6px 0 0; padding-left: 18px; color: var(--muted); }
+    .steps li li { margin: 3px 0; }
+
+    .cmd {
+      display: flex; align-items: stretch; max-width: 520px; margin-top: 8px;
+      border: 1px solid var(--line-strong); font-family: var(--mono); font-size: 14px;
+    }
+    .cmd span { flex: 1; padding: 9px 12px; background: var(--bg-soft); overflow-x: auto; white-space: nowrap; }
+    .cmd button {
+      border: none; border-left: 1px solid var(--line-strong);
+      background: #fff; padding: 0 14px; font: inherit; font-size: 13px; cursor: pointer;
+    }
+    .cmd button:hover { background: var(--bg-mid); }
+
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; }
+
+    /* ---------- 안내 상자 ---------- */
+    .note {
+      border: 1px solid var(--line);
+      border-left: 4px solid var(--black);
+      background: #fff;
+      padding: 16px 20px;
+      margin-top: 28px;
+      font-size: 15px;
+    }
+    .note b { display: block; margin-bottom: 4px; }
+    .note.warn { background: var(--black); color: #fff; border-color: var(--black); }
+    .note.warn code { background: #3a3f45; color: #fff; }
+
+    /* ---------- 표 ---------- */
+    table.simple { width: 100%; border-collapse: collapse; font-size: 15px; background: #fff; }
+    table.simple th, table.simple td { border: 1px solid var(--line); padding: 12px 14px; text-align: left; vertical-align: top; }
+    table.simple th { background: var(--bg-mid); font-weight: 600; width: 34%; }
+
+    /* ---------- 마지막 다운로드 ---------- */
+    .cta { background: var(--black); color: #fff; padding: 80px 0; }
+    .cta .wrap { display: flex; align-items: center; justify-content: space-between; gap: 32px; flex-wrap: wrap; }
+    .cta h2 { font-size: 30px; margin: 0 0 6px; letter-spacing: -0.02em; }
+    .cta p { margin: 0; color: #9198a1; }
+    .cta .btn-primary { background: #fff; color: var(--black); border-color: #fff; }
+    .cta .btn-primary:hover { background: var(--bg-mid); }
+    .cta .btn-ghost { background: transparent; color: #fff; border-color: #59636e; }
+    .cta .btn-ghost:hover { background: #2b3036; }
+
+    footer { padding: 28px 0 40px; font-size: 13px; color: var(--muted); }
+    footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+
+    /* ---------- 좁은 화면 ---------- */
+    @media (max-width: 860px) {
+      .hero .wrap, .two-col, .section-head { grid-template-columns: 1fr; gap: 28px; }
+      .hero h1 { font-size: 34px; }
+      .features, .gallery, .problem { grid-template-columns: 1fr; }
+      .problem div { border-right: none; border-bottom: 1px solid var(--line); }
+      .topnav { display: none; }
+      section.block { padding: 64px 0; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 상단 바 -->
+  <header class="topbar">
+    <div class="wrap">
+      <a class="logo" href="#top">Copy That!<span>Chrome Extension</span></a>
+      <nav class="topnav" aria-label="페이지 목차">
+        <a href="#features">기능</a>
+        <a href="#screens">화면</a>
+        <a href="#install">설치</a>
+        <a href="#usage">사용 방법</a>
+        <a href="#update">업데이트</a>
+        <a href="https://github.com/sugyeongjeon/Copy-that">GitHub ↗</a>
+      </nav>
+    </div>
+  </header>
+
+  <!-- 첫 화면 -->
+  <section class="hero" id="top">
+    <div class="wrap">
+      <div>
+        <p class="eyebrow">// 출처 정리를 위한 크롬 확장 프로그램</p>
+        <h1>복사한 순간,<br>출처는 이미 기록됩니다.</h1>
+        <p class="lead">여러 참고문헌을 펼쳐 두고 과제를 쓰는 대학생을 위해, 실제로 참고한 문장의 <b>문헌명 · 페이지 · 문장</b>을 자동으로 남겨 출처를 다시 찾는 수고를 줄여 줍니다.</p>
+        <div class="actions">
+          <a class="btn btn-primary" href="https://github.com/sugyeongjeon/Copy-that/releases/latest">↓ 최신 버전 다운로드</a>
+          <a class="btn btn-ghost" href="#install">설치 방법 보기</a>
+        </div>
+        <p class="meta">무료 · 크롬(PC) 전용 · 기록은 내 컴퓨터에만 저장</p>
+      </div>
+      <figure class="shot">
+        <div class="bar"><i></i><i></i><i></i><em>Copy That! · 팝업</em></div>
+        <img src="images/popup.png" alt="Copy That! 팝업 화면: 과제 선택, 과제 모드 스위치, 화면 이동 버튼">
+        <div class="placeholder"><b>팝업 화면 캡처</b><span><code>images/popup.png</code> 로 저장하면 여기에 표시됩니다</span></div>
+      </figure>
+    </div>
+  </section>
+
+  <!-- 1. 문제와 해결 -->
+  <section class="block">
+    <div class="wrap">
+      <div class="section-head">
+        <div class="num">01 / WHY</div>
+        <div>
+          <h2>"이 문장, 어디서 봤더라?"</h2>
+          <p>초안을 쓰는 동안에는 흐름을 이어 가느라 출처를 적어 두지 않습니다. 정리할 때가 되면 열어 둔 창과 내려받은 파일 수십 개를 다시 뒤져야 합니다.</p>
+        </div>
+      </div>
+      <div class="problem">
+        <div>
+          <div class="label">BEFORE · 작성 중</div>
+          <p>문장을 복사해 붙여 넣거나, 화면을 나눠 보며 고쳐 씀. 출처는 따로 적지 않음.</p>
+        </div>
+        <div>
+          <div class="label">BEFORE · 정리할 때</div>
+          <p>어느 문헌의 몇 페이지였는지 기억나지 않아 창과 파일을 하나씩 다시 열어 확인함.</p>
+        </div>
+        <div class="after">
+          <div class="label">AFTER · Copy That!</div>
+          <p>참고하는 순간 출처가 기록되고, 실제로 참고한 문헌만 골라 참고문헌 목록까지 만들 수 있음.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. 기능 소개 -->
+  <section class="block soft" id="features">
+    <div class="wrap">
+      <div class="section-head">
+        <div class="num">02 / FEATURES</div>
+        <div>
+          <h2>기록부터 참고문헌 목록까지</h2>
+          <p>과제 모드를 켜고 평소처럼 자료를 보기만 하면 됩니다.</p>
+        </div>
+      </div>
+      <div class="features">
+        <article class="feature">
+          <div class="idx">01</div>
+          <h3>참고 문헌 자동 기록</h3>
+          <p>웹페이지에서 문장을 복사하면 자동으로 기록됩니다. 복사하지 않고 볼 때는 드래그 후 오른쪽 클릭 '출처 남기기'로 남깁니다.</p>
+          <span class="tag">복사 · 출처 남기기 · 단축키</span>
+        </article>
+        <article class="feature">
+          <div class="idx">02</div>
+          <h3>참고문헌 정보 수집</h3>
+          <p>저자, 발행처, 발행일, 링크를 함께 모읍니다. DBpia 등에서 받은 논문 PDF는 논문 페이지의 정보와 자동으로 연결됩니다.</p>
+          <span class="tag">저자 · 발행처 · 발행일 · 링크</span>
+        </article>
+        <article class="feature">
+          <div class="idx">03</div>
+          <h3>참고 문헌 구분판</h3>
+          <p>열어 본 문헌을 '참고문헌'과 '열람 문헌'으로 나눠, 실제로 참고한 문헌이 무엇인지 한눈에 보여 줍니다.</p>
+          <span class="tag">참고문헌 / 열람 문헌</span>
+        </article>
+        <article class="feature">
+          <div class="idx">04</div>
+          <h3>기록 찾아보기</h3>
+          <p>기억나는 단어, 문헌 제목, 저자로 검색하고, 결과를 누르면 원문의 해당 페이지나 문장 위치가 바로 열립니다.</p>
+          <span class="tag">키워드 검색 · 원문 열기</span>
+        </article>
+        <article class="feature">
+          <div class="idx">05</div>
+          <h3>참고문헌 목록 생성</h3>
+          <p>APA 7판, MLA 9판, 국내 일반 형식으로 목록을 만들고, 서식을 유지한 채 문서에 붙여 넣을 수 있습니다.</p>
+          <span class="tag">APA · MLA · 국내 형식</span>
+        </article>
+        <article class="feature">
+          <div class="idx">06</div>
+          <h3>파일로 내보내기</h3>
+          <p>과제의 모든 기록을 엑셀에서 열리는 CSV 파일로 저장해 백업하거나 다른 곳에서 활용할 수 있습니다.</p>
+          <span class="tag">CSV · 백업</span>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. 화면 둘러보기 -->
+  <section class="block" id="screens">
+    <div class="wrap">
+      <div class="section-head">
+        <div class="num">03 / SCREENS</div>
+        <div>
+          <h2>화면 둘러보기</h2>
+          <p>기록은 문헌별로 묶이고, 웹과 PDF로 나뉘어 정리됩니다.</p>
+        </div>
+      </div>
+      <div class="gallery">
+        <figure class="shot">
+          <div class="bar"><i></i><i></i><i></i><em>기록 목록</em></div>
+          <img src="images/records.png" alt="기록 목록 화면: 문헌별로 묶인 기록과 참고문헌 정보">
+          <div class="placeholder"><b>기록 목록 캡처</b><span><code>images/records.png</code></span></div>
+          <figcaption><b>기록 목록</b> — 문헌별로 묶인 문장과 참고문헌 정보, CSV 내보내기</figcaption>
+        </figure>
+        <figure class="shot">
+          <div class="bar"><i></i><i></i><i></i><em>구분판</em></div>
+          <img src="images/board.png" alt="구분판 화면: 참고문헌과 열람 문헌으로 나뉜 목록">
+          <div class="placeholder"><b>구분판 캡처</b><span><code>images/board.png</code></span></div>
+          <figcaption><b>구분판</b> — 참고문헌과 열람 문헌을 자동 분류, 체크로 직접 옮기기</figcaption>
+        </figure>
+        <figure class="shot">
+          <div class="bar"><i></i><i></i><i></i><em>기록 찾아보기</em></div>
+          <img src="images/search.png" alt="기록 찾아보기 화면: 검색어가 강조된 결과">
+          <div class="placeholder"><b>기록 찾아보기 캡처</b><span><code>images/search.png</code></span></div>
+          <figcaption><b>기록 찾아보기</b> — 문장·제목·저자로 검색, 원문 위치 바로 열기</figcaption>
+        </figure>
+        <figure class="shot">
+          <div class="bar"><i></i><i></i><i></i><em>참고문헌 목록 생성</em></div>
+          <img src="images/references.png" alt="참고문헌 목록 생성 화면: 형식 선택과 생성 결과">
+          <div class="placeholder"><b>참고문헌 목록 캡처</b><span><code>images/references.png</code></span></div>
+          <figcaption><b>참고문헌 목록 생성</b> — 형식을 고르면 목록이 바로 만들어짐</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. 설치 방법 -->
+  <section class="block soft" id="install">
+    <div class="wrap">
+      <div class="section-head">
+        <div class="num">04 / INSTALL</div>
+        <div>
+          <h2>3분이면 설치 끝</h2>
+          <p>크롬 웹 스토어가 아닌 파일로 배포되므로, 개발자 모드로 한 번 불러오면 됩니다.</p>
+        </div>
+      </div>
+      <ol class="steps">
+        <li>
+          <h3>최신 버전 내려받기</h3>
+          <p>깃허브 Releases에서 <code>copy-that.zip</code>을 내려받고, 오른쪽 클릭 → <b>[모두 압축 풀기]</b>로 압축을 풉니다. zip 파일 그대로는 불러올 수 없습니다.</p>
+          <p><a href="https://github.com/sugyeongjeon/Copy-that/releases/latest">github.com/sugyeongjeon/Copy-that/releases/latest ↗</a></p>
+        </li>
+        <li>
+          <h3>옮기지 않을 위치에 두기</h3>
+          <p>예: <code>C:\Users\내이름\copy-that</code> — 다운로드 폴더나 OneDrive 폴더는 피하세요. 폴더를 옮기거나 지우면 프로그램이 사라집니다.</p>
+        </li>
+        <li>
+          <h3>크롬 확장 프로그램 화면 열기</h3>
+          <p>주소창에 아래 주소를 붙여 넣고 오른쪽 위 <b>개발자 모드</b>를 켭니다.</p>
+          <div class="cmd"><span>chrome://extensions</span><button type="button" data-copy="chrome://extensions">복사</button></div>
+        </li>
+        <li>
+          <h3>폴더 불러오기</h3>
+          <p><b>[압축해제된 확장 프로그램을 로드합니다]</b>를 누르고 <code>manifest.json</code>이 바로 들어 있는 폴더를 선택한 뒤 [폴더 선택]을 누릅니다.</p>
+          <ul>
+            <li>폴더 안에 같은 이름의 폴더가 한 번 더 있으면, 안쪽 폴더를 선택합니다.</li>
+            <li>"매니페스트 파일이 없거나 읽을 수 없습니다"가 나오면 폴더를 잘못 고른 것입니다.</li>
+            <li>버튼이 보이지 않으면 오른쪽 위 개발자 모드가 꺼져 있는 것입니다.</li>
+          </ul>
+        </li>
+        <li>
+          <h3>PDF 기록 허용하기</h3>
+          <p>Copy That! 카드의 <b>[세부정보]</b>에서 <b>'파일 URL에 대한 액세스 허용'</b>을 켭니다. 내 컴퓨터에 받은 PDF를 기록하려면 필요합니다.</p>
+        </li>
+        <li>
+          <h3>툴바에 고정하기</h3>
+          <p>주소창 오른쪽 퍼즐 아이콘을 누르고 Copy That! 옆 핀을 눌러 툴바에 고정합니다. 처음 아이콘을 누르면 나오는 개인정보 안내를 확인한 뒤 사용합니다.</p>
+        </li>
+      </ol>
+      <div class="note">
+        <b>"개발자 모드 확장 프로그램" 경고가 뜨면</b>
+        크롬 웹 스토어 밖에서 설치한 프로그램에 표시되는 안내입니다. 직접 받은 Copy That!이라면 [취소]를 누르고 계속 사용하면 됩니다.
+      </div>
+    </div>
+  </section>
+
+  <!-- 5. 사용 방법 -->
+  <section class="block" id="usage">
+    <div class="wrap">
+      <div class="section-head">
+        <div class="num">05 / USAGE</div>
+        <div>
+          <h2>사용 방법</h2>
+          <p>과제 모드를 켜고, 평소처럼 자료를 보며 초안을 쓰면 됩니다.</p>
+        </div>
+      </div>
+      <div class="two-col">
+        <ol class="steps">
+          <li>
+            <h3>과제 모드 켜기</h3>
+            <p>툴바의 Copy That! 아이콘 → 과제 선택(새 과제는 [+ 신규 과제 추가] 후 이름 입력) → <b>과제 모드</b> 켜기. 아이콘에 <code>ON</code>이 표시됩니다.</p>
+          </li>
+          <li>
+            <h3>웹페이지에서 기록하기</h3>
+            <p>문장을 복사(<kbd>Ctrl</kbd> + <kbd>C</kbd>)하면 자동으로 기록됩니다. 복사하지 않을 때는 드래그 후 <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>S</kbd> 또는 오른쪽 클릭 <b>'출처 남기기'</b>.</p>
+          </li>
+          <li>
+            <h3>PDF에서 기록하기</h3>
+            <p>문장을 드래그 → 오른쪽 클릭 → <b>'출처 남기기'</b> → 페이지 번호 입력.</p>
+          </li>
+          <li>
+            <h3>잘못 기록했다면</h3>
+            <p>화면 오른쪽 아래 안내의 <b>[취소]</b>를 누르면 바로 지워집니다.</p>
+          </li>
+        </ol>
+        <ol class="steps" style="counter-reset: step 4;">
+          <li>
+            <h3>정리하기</h3>
+            <p>팝업의 버튼으로 각 화면을 엽니다.</p>
+            <ul>
+              <li><b>기록 목록</b> — 문헌별 기록, 정보 수정, CSV 내보내기</li>
+              <li><b>구분판</b> — 참고문헌 / 열람 문헌 확인</li>
+              <li><b>기록 찾아보기</b> — 키워드로 출처 찾기</li>
+            </ul>
+          </li>
+          <li>
+            <h3>참고문헌 목록 만들기</h3>
+            <p>팝업 아래 <b>[참고문헌 목록 만들기]</b> → 형식 선택 → [복사하기]로 문서에 붙여 넣기. 빨간 <b>[확인 필요]</b>는 기록 목록의 [정보 수정]에서 채웁니다.</p>
+          </li>
+          <li>
+            <h3>과제 모드 끄기</h3>
+            <p>작업이 끝나면 과제 모드를 끕니다. 꺼진 상태에서 복사하면 한 번 알려 주고, 바로 다시 켤 수도 있습니다.</p>
+          </li>
+        </ol>
+      </div>
+      <div class="note">
+        <b>논문 PDF를 가장 정확하게 기록하려면</b>
+        과제 모드를 켠 상태에서 논문 상세 페이지를 열고 PDF를 내려받으세요. 저자·학술지명·발행일이 자동으로 채워집니다.
+      </div>
+    </div>
+  </section>
+
+  <!-- 6. 업데이트 -->
+  <section class="block soft" id="update">
+    <div class="wrap">
+      <div class="section-head">
+        <div class="num">06 / UPDATE</div>
+        <div>
+          <h2>새 버전으로 업데이트</h2>
+          <p>기록을 지키려면 <b>덮어쓰기 → 새로고침</b> 순서를 지켜 주세요.</p>
+        </div>
+      </div>
+      <div class="two-col">
+        <ol class="steps">
+          <li>
+            <h3>기록 백업 (권장)</h3>
+            <p>기록 목록 → <b>[파일로 내보내기 (CSV)]</b></p>
+          </li>
+          <li>
+            <h3>기존 폴더에 덮어쓰기</h3>
+            <p>새 버전 zip을 풀어, 지금 쓰는 폴더에 그대로 덮어씁니다.</p>
+          </li>
+          <li>
+            <h3>새로고침</h3>
+            <p><code>chrome://extensions</code>에서 Copy That!의 새로고침(↻)을 누르고, 열려 있던 탭도 새로고침합니다.</p>
+          </li>
+        </ol>
+        <table class="simple">
+          <tr><th>이렇게 하면</th><th>기록은</th></tr>
+          <tr><td>기존 폴더에 덮어쓰고 새로고침</td><td>그대로 유지</td></tr>
+          <tr><td>확장 프로그램 [삭제] 후 다시 설치</td><td><b>모두 사라짐</b></td></tr>
+          <tr><td>다른 위치의 폴더에서 다시 불러오기</td><td><b>보이지 않음</b> (새 프로그램으로 인식)</td></tr>
+          <tr><td>폴더를 옮기거나 이름 바꾸기</td><td><b>프로그램이 목록에서 사라짐</b></td></tr>
+        </table>
+      </div>
+      <div class="note warn">
+        <b>업데이트 후 "이 페이지에서는 기록되지 않습니다" 안내가 뜨면</b>
+        업데이트 전에 열어 둔 탭입니다. 그 페이지를 새로고침(<code>F5</code>)한 뒤 다시 복사하세요.
+      </div>
+    </div>
+  </section>
+
+  <!-- 다운로드 -->
+  <section class="cta">
+    <div class="wrap">
+      <div>
+        <h2>출처 정리, 이제 다시 찾지 마세요.</h2>
+        <p>무료 · 크롬(PC) 전용 · 모든 기록은 내 컴퓨터에만 저장됩니다.</p>
+      </div>
+      <div class="actions" style="display:flex; gap:10px; flex-wrap:wrap;">
+        <a class="btn btn-primary" href="https://github.com/sugyeongjeon/Copy-that/releases/latest">↓ 최신 버전 다운로드</a>
+        <a class="btn btn-ghost" href="https://github.com/sugyeongjeon/Copy-that">GitHub 저장소 ↗</a>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="wrap">
+      <span>Copy That! — 정보기술론 「생성형 AI 기반 프로그램 기획 및 구현 프로젝트」</span>
+      <span>크롬 밖 프로그램(한글, 워드 등)에서 연 파일은 기록되지 않습니다.</span>
+    </div>
+  </footer>
+
+  <script>
+    // 캡처 이미지가 아직 없으면 회색 안내 칸을 보여 줌
+    document.querySelectorAll('.shot img').forEach(img => {
+      const markMissing = () => img.closest('.shot').classList.add('missing');
+      if (img.complete && img.naturalWidth === 0) markMissing();
+      img.addEventListener('error', markMissing);
+    });
+
+    // chrome:// 주소는 링크로 열 수 없어서 복사 버튼 제공
+    document.querySelectorAll('[data-copy]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(btn.dataset.copy);
+          btn.textContent = '복사됨';
+        } catch {
+          btn.textContent = '직접 입력';
+        }
+        setTimeout(() => { btn.textContent = '복사'; }, 1500);
+      });
+    });
+  </script>
+</body>
+</html>
